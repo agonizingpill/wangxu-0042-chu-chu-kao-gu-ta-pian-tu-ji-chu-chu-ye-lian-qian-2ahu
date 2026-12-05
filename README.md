@@ -18,4 +18,17 @@ curl http://127.0.0.1:18621/health
 5. 把拓片挂到实际方格交接凭据。若暂无交接可以留判别结果，但不能进入联签。
 6. 来源馆先签，接收馆再按自己的角色与凭据签入出处页。签出后原件封条、交接编号、分类输入摘要和两馆身份可核读。
 
-分类输入来自归档描述符，拓片图像仍在外部证据柜。模型提供匹配情况，签发要求地格、保全和两馆分别核查均成立。5 服务是 Python 3.11/FastAPI、PostgreSQL、Redis、worker、Nginx。业务在 `backend/domain`，数据定义在 `backend/migrations`，种子用 `backend/scripts/seed_demo.py`。角色见 `001_core.sql`，类别见 `excavation_registry.py`、`010_excavation_seals.sql` 与 `020_rubbing_descriptors.sql`，联签角色见 `030_joint_provenance.sql` 及 `joint_routes.py`。本地安装依赖并配置数据库、Redis、JWT，在 `backend` 运行 `uvicorn main:app` 及 `python -m core.queue_worker`。许可证见 [LICENSE](LICENSE)。
+分类输入来自归档描述符，拓片图像仍在外部证据柜。模型提供匹配情况，签发要求地格、保全和两馆分别核查均成立。5 服务是 Python 3.11/FastAPI、PostgreSQL、Redis、worker、Nginx。业务在 `backend/domain`，数据定义在 `backend/migrations`，种子用 `backend/scripts/seed_demo.py`。角色见 `001_core.sql`，类别见 `excavation_registry.py`、`010_excavation_seals.sql` 与 `020_rubbing_descriptors.sql`，联签角色见 `030_joint_provenance.sql` 及 `joint_routes.py`。
+
+## 残边拓片范围判别与单项复量
+
+边缘残缺的拓片无法报单点读数，初测只按笔画、圆度、间距、分叉四项报读数区间（`PUT /rubbings/{code}/edge-assessment`），并随单记录每项复量工时。
+
+- **原门槛**取同发掘、同原件类别的参照描述符在每项量上的观测包络（最小/最大值）。区间内每种取值都落在包络内才可进入联签（`eligible`）。
+- 有区间越界时，只在“区间内仍有部分取值能过门槛”的项里选复量对象：先按过关读数占原范围的比例降序，比例相同再按复量工时升序，至多派一项（`remeasuring`），worker 只开一张复量工单，重试（`POST .../remeasure/retry`）不重复开单。
+- 若所有越界项都没有任何取值能过门槛，则单项复量无意义，直接转人工（`manual`）。
+- 复量读数经 `POST .../remeasure` 回报后，把该区间替换为单点，连同其余三项区间按**初次判别时固化的同一参照门槛**重判；点值越界或仍有其他区间不过，一律转人工。
+- 判别离开初测后再送达的初测记录不作数，接口返回 409 并写入 `stale` 判别日志，不覆盖原区间。
+- `GET /rubbings/{code}/edge-assessment` 可查选了哪项、为什么选（含全部候选项的占比/工时排序与可过关窗口）、复量工单状态、量出什么值以及完整判别日志。表结构见 `040_edge_assessments.sql`，纯决策规则在 `edge_decision.py`（无数据库依赖，可独立单测）。
+
+本地安装依赖并配置数据库、Redis、JWT，在 `backend` 运行 `uvicorn main:app` 及 `python -m core.queue_worker`。测试用 `python -m pytest tests`（决策与状态机测试使用内存假连接，无需起数据库）。许可证见 [LICENSE](LICENSE)。

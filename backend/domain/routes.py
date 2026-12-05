@@ -1,7 +1,14 @@
-"""Mount findspot, custody, graphic evidence and provenance desks."""
+"""Mount findspot, custody, graphic evidence, damaged-edge and provenance desks."""
 from fastapi import APIRouter
-from domain import custody_routes,joint_routes,library_routes,rubbing_routes,site_routes
+from domain import (
+    custody_routes,
+    edge_routes,
+    joint_routes,
+    library_routes,
+    rubbing_routes,
+    site_routes,
+)
 
 router=APIRouter()
-for module in (site_routes,library_routes,custody_routes,rubbing_routes,joint_routes):
+for module in (site_routes,library_routes,custody_routes,rubbing_routes,edge_routes,joint_routes):
     router.include_router(module.router)
